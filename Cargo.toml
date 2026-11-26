@@ -7,7 +7,6 @@ description = "Unix timestamp and date formatting with strftime, ISO 8601, and R
 keywords = ["time", "strftime", "timestamp", "iso8601", "rfc3339"]
 categories = ["date-and-time", "internationalization", "no-std"]
 license = "MIT"
-homepage = "https://github.com/jedisct1/rust-time-format"
 repository = "https://github.com/jedisct1/rust-time-format"
 documentation = "https://docs.rs/time-format"
 readme = "README.md"
