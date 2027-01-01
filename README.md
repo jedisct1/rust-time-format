@@ -215,6 +215,34 @@ Available format types:
 - `DateTime`: ISO-like date and time
 - `Custom`: Custom format string
 
+## When formatting can fail
+
+`TimeStamp` is an `i64` count of seconds, not a guarantee that the system can convert every value to a calendar date. This also applies to the `seconds` field of `TimeStampMs`.
+
+- `Error::TimeError`: the system could not convert the timestamp to UTC or local time. [POSIX `gmtime_r`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/gmtime.html) reports overflow if the result cannot be represented. For example, the year must fit in `tm_year` as an offset from 1900. On MSVC, [Microsoft documents `_gmtime64_s`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/gmtime-s-gmtime32-s-gmtime64-s) for dates from the Unix epoch through 3000-12-31 23:59:59 UTC. Do not rely on the same limits across platforms or on local and UTC conversions accepting the same inputs.
+- `Error::InvalidFormatString`: the format fails validation, or C's `strftime` continues to return zero as the buffer grows to the retry limit. A zero return can also mean the output is empty.
+- `Error::NullByteError`: a custom format contains a NUL byte.
+
+Even a fixed format such as `format_iso8601_utc` still needs the calendar conversion. Propagate errors with `?` where possible. In a [`Display` implementation](https://doc.rust-lang.org/std/fmt/trait.Display.html#errors), choose a fallback for conversion errors and return `fmt::Error` only if writing to the formatter fails:
+
+```rust
+use std::fmt;
+use time_format::{format_iso8601_utc, TimeStamp};
+
+struct Utc(TimeStamp);
+
+impl fmt::Display for Utc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match format_iso8601_utc(self.0) {
+            Ok(date) => f.write_str(&date),
+            Err(_) => write!(f, "{} seconds since the Unix epoch", self.0),
+        }
+    }
+}
+
+assert_eq!(Utc(0).to_string(), "1970-01-01T00:00:00Z");
+```
+
 ## Common Format Directives
 
 | Directive | Description                     | Example                  |
@@ -354,7 +382,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](https://github.com/jedisct1/rust-time-format/blob/master/LICENSE).
 
 ---
 

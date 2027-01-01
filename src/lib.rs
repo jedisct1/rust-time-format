@@ -455,6 +455,16 @@ pub fn now_ms() -> Result<TimeStampMs, Error> {
 /// The time is assumed to be the number of seconds since the Epoch.
 ///
 /// This function will validate the format string before attempting to format the time.
+///
+/// # Errors
+///
+/// Returns [`Error::TimeError`] if the system cannot convert the timestamp
+/// to a UTC date. The supported range depends on the C library, not just
+/// the range of [`TimeStamp`].
+///
+/// Returns [`Error::NullByteError`] for a NUL byte in the format, or
+/// [`Error::InvalidFormatString`] for other [`validate_format`] failures
+/// or if `strftime` keeps returning zero up to the buffer limit.
 pub fn strftime_utc(format: impl AsRef<str>, ts_seconds: TimeStamp) -> Result<String, Error> {
     let format = format.as_ref();
 
@@ -474,6 +484,11 @@ pub fn strftime_utc(format: impl AsRef<str>, ts_seconds: TimeStamp) -> Result<St
 /// The time is assumed to be the number of seconds since the Epoch.
 ///
 /// This function will validate the format string before attempting to format the time.
+///
+/// # Errors
+///
+/// The same errors as [`strftime_utc`], but [`Error::TimeError`] refers to
+/// the local time conversion, which can have different limits.
 pub fn strftime_local(format: impl AsRef<str>, ts_seconds: TimeStamp) -> Result<String, Error> {
     let format = format.as_ref();
 
@@ -530,6 +545,10 @@ fn format_time_with_tm(format: &str, tm: &tm) -> Result<String, Error> {
 /// Example: strftime_ms_utc("%Y-%m-%d %H:%M:%S.{ms}", ts_ms)
 ///
 /// This function will validate the format string before attempting to format the time.
+///
+/// # Errors
+///
+/// Propagates errors from [`strftime_utc`] before substituting `{ms}`.
 pub fn strftime_ms_utc(format: impl AsRef<str>, ts_ms: TimeStampMs) -> Result<String, Error> {
     let format_str = format.as_ref();
     let seconds_formatted = strftime_utc(format_str, ts_ms.seconds)?;
@@ -553,6 +572,10 @@ pub fn strftime_ms_utc(format: impl AsRef<str>, ts_ms: TimeStampMs) -> Result<St
 /// Example: strftime_ms_local("%Y-%m-%d %H:%M:%S.{ms}", ts_ms)
 ///
 /// This function will validate the format string before attempting to format the time.
+///
+/// # Errors
+///
+/// Propagates errors from [`strftime_local`] before substituting `{ms}`.
 pub fn strftime_ms_local(format: impl AsRef<str>, ts_ms: TimeStampMs) -> Result<String, Error> {
     let format_str = format.as_ref();
     let seconds_formatted = strftime_local(format_str, ts_ms.seconds)?;
@@ -574,7 +597,14 @@ pub fn strftime_ms_local(format: impl AsRef<str>, ts_ms: TimeStampMs) -> Result<
 ///
 /// Example: "2025-05-20T14:30:45Z"
 ///
-/// For more details on ISO 8601, see: https://en.wikipedia.org/wiki/ISO_8601
+/// For more details on ISO 8601, see: <https://en.wikipedia.org/wiki/ISO_8601>
+///
+/// # Errors
+///
+/// Returns [`Error::TimeError`] if the system cannot convert `ts` to UTC.
+/// Not every [`TimeStamp`] is representable as a calendar date. Even with
+/// this fixed format, [`strftime_utc`] can return [`Error::InvalidFormatString`]
+/// if the C library produces no output within the buffer limit.
 pub fn format_iso8601_utc(ts: TimeStamp) -> Result<String, Error> {
     strftime_utc("%Y-%m-%dT%H:%M:%SZ", ts)
 }
@@ -586,7 +616,11 @@ pub fn format_iso8601_utc(ts: TimeStamp) -> Result<String, Error> {
 ///
 /// Example: "2025-05-20T14:30:45.123Z"
 ///
-/// For more details on ISO 8601, see: https://en.wikipedia.org/wiki/ISO_8601
+/// For more details on ISO 8601, see: <https://en.wikipedia.org/wiki/ISO_8601>
+///
+/// # Errors
+///
+/// The same errors as [`format_iso8601_utc`] for the seconds component.
 pub fn format_iso8601_ms_utc(ts_ms: TimeStampMs) -> Result<String, Error> {
     strftime_ms_utc("%Y-%m-%dT%H:%M:%S.{ms}Z", ts_ms)
 }
@@ -598,7 +632,12 @@ pub fn format_iso8601_ms_utc(ts_ms: TimeStampMs) -> Result<String, Error> {
 ///
 /// Example: "2025-05-20T09:30:45-05:00"
 ///
-/// For more details on ISO 8601, see: https://en.wikipedia.org/wiki/ISO_8601
+/// For more details on ISO 8601, see: <https://en.wikipedia.org/wiki/ISO_8601>
+///
+/// # Errors
+///
+/// Returns [`Error::TimeError`] if local time conversion fails, or
+/// [`Error::InvalidFormatString`] if [`strftime_local`] cannot produce output.
 pub fn format_iso8601_local(ts: TimeStamp) -> Result<String, Error> {
     strftime_local("%Y-%m-%dT%H:%M:%S%z", ts).map(|s| {
         // Standard ISO 8601 requires a colon in timezone offset (e.g., -05:00 not -0500)
@@ -619,7 +658,11 @@ pub fn format_iso8601_local(ts: TimeStamp) -> Result<String, Error> {
 ///
 /// Example: "2025-05-20T09:30:45.123-05:00"
 ///
-/// For more details on ISO 8601, see: https://en.wikipedia.org/wiki/ISO_8601
+/// For more details on ISO 8601, see: <https://en.wikipedia.org/wiki/ISO_8601>
+///
+/// # Errors
+///
+/// The same errors as [`format_iso8601_local`] for the seconds component.
 pub fn format_iso8601_ms_local(ts_ms: TimeStampMs) -> Result<String, Error> {
     strftime_ms_local("%Y-%m-%dT%H:%M:%S.{ms}%z", ts_ms).map(|s| {
         // Insert colon in timezone offset for ISO 8601 compliance
@@ -698,6 +741,10 @@ impl DateFormat {
 /// // Format with a custom format
 /// let custom = time_format::format_common_utc(ts, time_format::DateFormat::Custom("%Y-%m-%d")).unwrap();
 /// ```
+///
+/// # Errors
+///
+/// Propagates the errors of [`strftime_utc`] for the selected format.
 pub fn format_common_utc(ts: TimeStamp, format: DateFormat) -> Result<String, Error> {
     let format_str = format.get_format_string();
 
@@ -729,6 +776,11 @@ pub fn format_common_utc(ts: TimeStamp, format: DateFormat) -> Result<String, Er
 /// // Format as US date
 /// let us_date = time_format::format_common_local(ts, time_format::DateFormat::US).unwrap();
 /// ```
+///
+/// # Errors
+///
+/// Propagates the errors of [`strftime_local`], except that [`DateFormat::HTTP`]
+/// uses [`strftime_utc`].
 pub fn format_common_local(ts: TimeStamp, format: DateFormat) -> Result<String, Error> {
     let format_str = format.get_format_string();
 
@@ -755,6 +807,10 @@ pub fn format_common_local(ts: TimeStamp, format: DateFormat) -> Result<String, 
 /// let rfc3339 = time_format::format_common_ms_utc(ts_ms, time_format::DateFormat::RFC3339).unwrap();
 /// // Example: "2025-05-20T14:30:45.123Z"
 /// ```
+///
+/// # Errors
+///
+/// Propagates the errors of [`strftime_ms_utc`] for the selected format.
 pub fn format_common_ms_utc(ts_ms: TimeStampMs, format: DateFormat) -> Result<String, Error> {
     // For formats that can reasonably include milliseconds, add them
     let format_str = match format {
@@ -795,6 +851,11 @@ pub fn format_common_ms_utc(ts_ms: TimeStampMs, format: DateFormat) -> Result<St
 /// let local_time = time_format::format_common_ms_local(ts_ms, time_format::DateFormat::RFC3339).unwrap();
 /// // Example: "2025-05-20T09:30:45.123-05:00"
 /// ```
+///
+/// # Errors
+///
+/// Propagates the errors of [`strftime_ms_local`], except that [`DateFormat::HTTP`]
+/// uses [`strftime_ms_utc`].
 pub fn format_common_ms_local(ts_ms: TimeStampMs, format: DateFormat) -> Result<String, Error> {
     // For formats that can reasonably include milliseconds, add them
     let format_str = match format {
